@@ -50,7 +50,7 @@ install.sh                      copies everything into place, installs plugins/t
 | `hooks/post-update.d/` | `install-voxtype.hook` offers dictation; `setup-agent.hook` invites you to pick an agent; `setup-fingerprint.hook` offers fingerprint setup |
 | `hooks/theme-set.d/10-owe-sync` | Pings `owed` to refresh wallpaper/theme state |
 
-The only user-installed theme is Sumi, at `~/.config/omarchy/themes/sumi`, installed from [HANCORE-linux/omarchy-sumi-theme](https://github.com/HANCORE-linux/omarchy-sumi-theme). The only local change is `themes/sumi/shell.toml` (bar background `#101415`, alpha 1.0), kept in this repo. Omarchy's 23 bundled themes are installed under `/usr/share/omarchy/themes`; all of them are linked in README.md. Runtime backups (`*.bak.*`) and `omacontrol.json` (news-read state etc.) are not tracked.
+The only theme not installed by default is Sumi, at `~/.config/omarchy/themes/sumi`, installed from [HANCORE-linux/omarchy-sumi-theme](https://github.com/HANCORE-linux/omarchy-sumi-theme). The only local change is `themes/sumi/shell.toml` (bar background `#101415`, alpha 1.0), kept in this repo. Runtime backups (`*.bak.*`) and `omacontrol.json` (news-read state etc.) are not tracked.
 
 ## HomePod bridge
 
@@ -95,7 +95,7 @@ If it ever crackles, raise `LATENCY_MS` in `bridge.conf` (250 → 300) and resta
 
 - **Third-party** (`plugins/plugins.txt`): [AirPlay Audio](https://github.com/KyleKincer/omarchy-airplay-audio), [AirPods](https://github.com/thisisgm/omarchy-pods), [Apple Music](https://github.com/Natetgmaxwell/omarchy-apple-music), [Battery Care](https://github.com/Dandiccf/omarchy-plugin-battery-care), [Blip](https://github.com/nixfred/blip), [hyprmoncfg](https://github.com/crmne/omarchy-hyprmoncfg), [Lock Screen Explorer](https://github.com/SirJul1337/omarchy-lock-explorer), [Night Light](https://github.com/jeremylanger/omarchy-nightlight), [OmaControl](https://github.com/twiking/omacontrol), [Omarchy Key Promoter](https://github.com/ForrestKnight/omarchy-key-promoter), [omacast](https://github.com/nchudleigh/oma-cast), [Radio Atlas](https://github.com/AksharP5/omarchy-radio-atlas), and [Spaces](https://github.com/tornikegomareli/omarchy-spaces) (installed, disabled).
 - **App-provided, not installed from git**: [Flux](https://github.com/bjarneo/flux) (ships with fluxd) and [Superwhisper](https://superwhisper.com) (`/opt/superwhisper` symlink).
-- **Theme**: [Sumi](https://github.com/HANCORE-linux/omarchy-sumi-theme) (user-installed, active), with the local `shell.toml` override in `themes/sumi/`; plus Omarchy's 23 bundled themes, all linked in README.md.
+- **Theme**: [Sumi](https://github.com/HANCORE-linux/omarchy-sumi-theme) (user-installed, not in default Omarchy), with the local `shell.toml` override in `themes/sumi/`.
 - **Local**: `nateterrence.workspaces` — a copy of Omarchy's workspace widget (`omarchy.workspaces`) with monochrome app glyphs, in `plugins/local/nateterrence.workspaces/`.
 - **Local patch**: `plugins/typecraft.omacast.patch` keeps the omacast launcher on the focused screen after a monitor unplug/reconfigure; `install.sh` applies it when the plugin is a git checkout and the patch is not already in.
 
