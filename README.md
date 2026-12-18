@@ -50,14 +50,16 @@ The script replaces files in your home folder. Back up your current files first.
 ### Shell and look
 
 - A personal bar layout
-- The [Sumi](https://github.com/HANCORE-linux/omarchy-sumi-theme) theme, with a local override for a darker bar
 - A custom lock screen, based on the Ring design from [Lock Screen Explorer](https://github.com/SirJul1337/omarchy-lock-explorer)
 - Custom welcome and screensaver text
 - OpenCode as the default AI agent
 
 ![The bar in three parts: workspaces, clock and status, and the tray](docs/images/bar.webp)
 
-The theme is [Sumi](https://github.com/HANCORE-linux/omarchy-sumi-theme). My only local change is `themes/sumi/shell.toml` in this repo.
+### Themes
+
+- **Mine, installed from git**: [Sumi](https://github.com/HANCORE-linux/omarchy-sumi-theme) — active. My only local change is `themes/sumi/shell.toml` in this repo (bar background `#101415`, alpha 1.0).
+- **Bundled with Omarchy** (installed on this machine): [Catppuccin](https://github.com/omacom/omarchy/tree/quattro/themes/catppuccin), [Catppuccin Latte](https://github.com/omacom/omarchy/tree/quattro/themes/catppuccin-latte), [Ethereal](https://github.com/omacom/omarchy/tree/quattro/themes/ethereal), [Everforest](https://github.com/omacom/omarchy/tree/quattro/themes/everforest), [Flexoki Light](https://github.com/omacom/omarchy/tree/quattro/themes/flexoki-light), [Gruvbox](https://github.com/omacom/omarchy/tree/quattro/themes/gruvbox), [Hackerman](https://github.com/omacom/omarchy/tree/quattro/themes/hackerman), [Jade Horse](https://github.com/omacom/omarchy/tree/quattro/themes/jade-horse), [Kanagawa](https://github.com/omacom/omarchy/tree/quattro/themes/kanagawa), [Last Horizon](https://github.com/omacom/omarchy/tree/quattro/themes/last-horizon), [Lumon](https://github.com/omacom/omarchy/tree/quattro/themes/lumon), [Lupine](https://github.com/omacom/omarchy/tree/quattro/themes/lupine), [Matte Black](https://github.com/omacom/omarchy/tree/quattro/themes/matte-black), [Miasma](https://github.com/omacom/omarchy/tree/quattro/themes/miasma), [Nord](https://github.com/omacom/omarchy/tree/quattro/themes/nord), [Retro 82](https://github.com/omacom/omarchy/tree/quattro/themes/retro-82), [Ristretto](https://github.com/omacom/omarchy/tree/quattro/themes/ristretto), [Rose Pine](https://github.com/omacom/omarchy/tree/quattro/themes/rose-pine), [Solitude](https://github.com/omacom/omarchy/tree/quattro/themes/solitude), [Starship](https://github.com/omacom/omarchy/tree/quattro/themes/starship), [Tokyo Night](https://github.com/omacom/omarchy/tree/quattro/themes/tokyo-night), [Vantablack](https://github.com/omacom/omarchy/tree/quattro/themes/vantablack), and [White](https://github.com/omacom/omarchy/tree/quattro/themes/white).
 
 [![Sumi theme preview](docs/images/sumi.webp)](https://github.com/HANCORE-linux/omarchy-sumi-theme)
 
