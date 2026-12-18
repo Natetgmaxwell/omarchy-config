@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Pair AirPods on Linux/BlueZ. Put the AirPods in pairing mode (lid open, hold the
+# back button until the light flashes white), then run this.
+#
+# Why it exists: BlueZ first sees AirPods in non-connectable LE adverts and then
+# tries an LE pair that can never complete. A classic (BR/EDR) scan makes it use
+# the right transport. librepods is stopped meanwhile so its discovery stays out
+# of the way.
+set -u
+MAC="${1:-EC:46:54:1A:B1:C4}"
+
+restart_librepods() { systemctl --user start librepods 2>/dev/null; }
+trap restart_librepods EXIT
+
+systemctl --user stop librepods 2>/dev/null
+bluetoothctl remove "$MAC" >/dev/null 2>&1
+
+echo "Scanning for $MAC (classic Bluetooth)... keep the AirPods flashing white."
+out=$({
+  echo "agent NoInputNoOutput"
+  echo "default-agent"
+  echo "pairable on"
+  echo "scan bredr"
+  for _ in $(seq 1 40); do sleep 1; echo "info $MAC"; done
+  echo "quit"
+} | timeout 60 bluetoothctl 2>&1 | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | grep -m1 -E "NEW.*$MAC|Name:")
+
+if [ -z "$out" ]; then
+  echo "AirPods never answered the classic scan. Reset them (hold the button ~15s until amber, then white) and try again." >&2
+  exit 1
+fi
+
+echo "Found. Pairing..."
+{
+  echo "agent NoInputNoOutput"
+  echo "default-agent"
+  echo "scan bredr"
+  sleep 3
+  echo "pair $MAC"
+  sleep 12
+  echo "trust $MAC"
+  echo "connect $MAC"
+  sleep 6
+  echo "info $MAC"
+  echo "quit"
+} | timeout 45 bluetoothctl 2>&1 | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | grep -E "Pairing successful|Failed|Paired:|Connected:|Connection successful"
+
+bluetoothctl info "$MAC" | grep -q "Paired: yes" && echo "Paired." || { echo "Pairing did not complete." >&2; exit 1; }

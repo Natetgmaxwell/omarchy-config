@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+readonly SELF=$(readlink -f -- "${BASH_SOURCE[0]}")
+readonly UNIT=omarchy-safe-update.service
+readonly STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-safe-update"
+readonly OUTPUT_LOG="$STATE_DIR/output.log"
+readonly PREVIOUS_LOG="$STATE_DIR/previous.log"
+readonly MIN_PASSWORDLESS_MINUTES=10
+readonly TAIL_LINES=25
+readonly FAILED=1
+readonly RUNNING=2
+readonly NO_RUN=3
+
+usage() {
+  cat <<'EOF'
+Usage: omarchy-safe-update [start|status|wait|log]
+
+  start           run `omarchy update -y` detached in its own user unit (default)
+  status          show the state of the current or last run
+  wait            block until the run finishes, then show its status
+  log [previous]  print the whole transcript of the last run
+
+status and wait exit 0 when the update finished successfully, 1 when it
+failed or was interrupted, 2 while it is still running and 3 when no run
+was recorded.
+EOF
+}
+
+fail() {
+  echo "omarchy-safe-update: $*" >&2
+  exit "$FAILED"
+}
+
+unit_running() {
+  case "$(systemctl --user is-active "$UNIT" 2>/dev/null)" in
+    active | activating | deactivating | reloading) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+passwordless_minutes_left() {
+  local deadline
+  deadline=$(sudo -n -l 2>/dev/null | sed -n 's/.*NOTAFTER=\([0-9]\{14\}\)Z.*/\1/p' | head -n 1)
+  [[ -n $deadline ]] || return 0
+  echo $((($(date -u -d "${deadline:0:4}-${deadline:4:2}-${deadline:6:2} ${deadline:8:2}:${deadline:10:2}:${deadline:12:2} UTC" +%s) - $(date -u +%s)) / 60))
+}
+
+update_running_elsewhere() {
+  local lock="${XDG_RUNTIME_DIR:-/tmp}/omarchy-update.lock" holders
+  [[ -e $lock ]] || return 1
+  flock -n "$lock" true 2>/dev/null && return 1
+  holders=$(fuser "$lock" 2>/dev/null)
+  [[ -z $holders ]] || ps -o pid=,args= -p $holders 2>/dev/null | cut -c1-160 >&2
+  return 0
+}
+
+clean_output() {
+  sed 's/\r$//' "$1" |
+    awk 'BEGIN { RS = "\r" }
+      function kept(record,  n) { n = length(record); while (n > 0 && substr(record, n, 1) != "\n") n--; return substr(record, 1, n) }
+      seen { printf "%s", kept(previous) }
+      { previous = $0; seen = 1 }
+      END { printf "%s", previous }' |
+    sed -E 's/\x1b\[[0-9;?]*[a-zA-Z]//g; s/\x1b\][^\x07\x1b]*(\x07|\x1b\\)?//g' |
+    grep -v -E '^[[:space:]]*$'
+}
+
+show_tail() {
+  [[ -f $1 ]] || return 0
+  echo "--- last $TAIL_LINES lines of ${1##*/} ---"
+  clean_output "$1" | tail -n "$TAIL_LINES"
+}
+
+duration_text() {
+  local seconds=$(($2 - $1))
+  ((seconds < 60)) && { echo "${seconds}s"; return; }
+  echo "$((seconds / 60))m$((seconds % 60))s"
+}
+
+show_status() {
+  local started finished code
+  if unit_running; then
+    echo "State: RUNNING"
+    if [[ -f $STATE_DIR/started ]]; then
+      started=$(<"$STATE_DIR/started")
+      echo "Started $(date -d "@$started" '+%H:%M:%S'), $(duration_text "$started" "$(date +%s)") ago"
+    fi
+    show_tail "$OUTPUT_LOG"
+    return "$RUNNING"
+  fi
+  if [[ ! -f $STATE_DIR/exit ]]; then
+    if [[ -f $STATE_DIR/started ]]; then
+      echo "State: INTERRUPTED"
+      echo "The update's process ended without reporting a result: it was killed, or the session ended, mid-run."
+      echo "Do not reboot. Read 'omarchy-safe-update log', then verify the boot files with 'omarchy-update-boot'."
+      show_tail "$OUTPUT_LOG"
+      return "$FAILED"
+    fi
+    echo "State: no run recorded. Start one with: omarchy-safe-update"
+    return "$NO_RUN"
+  fi
+  started=$(<"$STATE_DIR/started")
+  finished=$(<"$STATE_DIR/finished")
+  code=$(<"$STATE_DIR/exit")
+  if [[ $code == 0 ]]; then
+    echo "State: FINISHED OK"
+  else
+    echo "State: FAILED (exit $code)"
+    echo "Do not reboot. Read 'omarchy-safe-update log', fix what it reports, then run 'omarchy-safe-update' again."
+  fi
+  echo "Ran $(date -d "@$started" '+%H:%M:%S') to $(date -d "@$finished" '+%H:%M:%S') ($(duration_text "$started" "$finished"))"
+  show_tail "$OUTPUT_LOG"
+  [[ $code == 0 ]] && return 0
+  return "$FAILED"
+}
+
+start_update() {
+  unit_running && fail "an update started by this command is already running. Check it with: omarchy-safe-update status"
+  update_running_elsewhere && fail "another process holds the Omarchy update lock, so an update is running elsewhere (another terminal or agent). Do not start a second one."
+  omarchy-sudo-passwordless --active || fail "passwordless sudo is not active. The update runs detached, without a terminal, so sudo cannot prompt. In a terminal run: omarchy-sudo-passwordless 60"
+  local left
+  left=$(passwordless_minutes_left)
+  [[ -z $left || $left -ge $MIN_PASSWORDLESS_MINUTES ]] || fail "passwordless sudo expires in less than $MIN_PASSWORDLESS_MINUTES minutes ($left left). In a terminal run: omarchy-sudo-passwordless 60"
+  mkdir -p "$STATE_DIR"
+  [[ ! -f $OUTPUT_LOG ]] || mv -f "$OUTPUT_LOG" "$PREVIOUS_LOG"
+  rm -f "$STATE_DIR/started" "$STATE_DIR/finished" "$STATE_DIR/exit"
+  systemctl --user reset-failed "$UNIT" 2>/dev/null || true
+  systemd-run --user --quiet --unit="${UNIT%.service}" \
+    --description="Omarchy update" \
+    --property=Type=exec \
+    --property=RefuseManualStop=yes \
+    --property="StandardOutput=append:$OUTPUT_LOG" \
+    --property="StandardError=append:$OUTPUT_LOG" \
+    --working-directory="$HOME" \
+    "$BASH" "$SELF" _run || fail "could not start the update unit"
+  echo "Update started detached at $(date '+%H:%M:%S'). Closing this shell or hitting a tool timeout cannot interrupt it."
+  [[ -z $left ]] || echo "Passwordless sudo stays valid for another $left minutes."
+  echo "Wait for it with: omarchy-safe-update wait   (or check: omarchy-safe-update status)"
+}
+
+wait_for_end() {
+  while unit_running; do sleep 5; done
+  show_status
+}
+
+show_log() {
+  local file
+  case "${1:-}" in
+    "") file=$OUTPUT_LOG ;;
+    previous) file=$PREVIOUS_LOG ;;
+    *)
+      usage >&2
+      return 2
+      ;;
+  esac
+  [[ -f $file ]] || { echo "omarchy-safe-update: no such log yet" >&2; return "$NO_RUN"; }
+  clean_output "$file"
+}
+
+run_update() {
+  local status=0 left
+  mkdir -p "$STATE_DIR"
+  date +%s >"$STATE_DIR/started"
+  echo "=== Omarchy update started at $(date '+%F %T') ==="
+  left=$(passwordless_minutes_left)
+  [[ -z $left ]] || echo "Passwordless sudo expires in $left minutes"
+  omarchy update -y
+  status=$?
+  date +%s >"$STATE_DIR/finished"
+  echo "$status" >"$STATE_DIR/exit"
+  echo "=== Omarchy update finished at $(date '+%F %T') with exit status $status ==="
+  exit "$status"
+}
+
+case "${1:-start}" in
+  start) start_update ;;
+  status) show_status ;;
+  wait) wait_for_end ;;
+  log) show_log "${2:-}" ;;
+  _run) run_update ;;
+  help | -h | --help) usage ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac

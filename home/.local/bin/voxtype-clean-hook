@@ -1,0 +1,162 @@
+#!/usr/bin/python3
+"""voxtype post-process hook.
+
+Reads the raw transcript on stdin, logs it for the voxtype learner, then
+rewrites it with a local LLM (Ollama on the Mac mini) so dictation comes out
+as clean, self-aware prose: filler words removed, self-corrections resolved,
+lists turned into Markdown bullets, distinct ideas split into paragraphs.
+
+If the LLM is unreachable or slow, the original transcript is passed through
+unchanged, so dictation never breaks.
+"""
+
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+
+OLLAMA_URL = os.environ.get("VOXTYPE_OLLAMA_URL", "http://100.82.185.34:11434").rstrip("/")
+MODELS = [
+    m.strip()
+    for m in os.environ.get(
+        "VOXTYPE_OLLAMA_MODELS", "glm-5.2:cloud,qwen2.5:3b"
+    ).split(",")
+    if m.strip()
+]
+TIMEOUT = float(os.environ.get("VOXTYPE_OLLAMA_TIMEOUT", "12"))
+MIN_CHARS = int(os.environ.get("VOXTYPE_CLEAN_MIN_CHARS", "12"))
+KEEP_ALIVE = os.environ.get("VOXTYPE_OLLAMA_KEEP_ALIVE", "10m")
+DEBUG = os.environ.get("VOXTYPE_CLEAN_DEBUG", "") == "1"
+
+STATE_DIR = os.path.expanduser("~/.local/state/voxtype-learn")
+RAW_LOG = os.path.join(STATE_DIR, "transcripts.jsonl")
+CLEAN_LOG = os.path.join(STATE_DIR, "cleaned.jsonl")
+DEBUG_LOG = os.path.join(STATE_DIR, "cleanup-debug.log")
+
+SYSTEM = """You are a dictation cleanup engine. You receive a raw speech transcript and rewrite it as clean text that is ready to paste.
+
+Rules:
+- Preserve the speaker's meaning, wording, tone, and level of detail. Never invent, summarize, or add information.
+- Remove filler words, false starts, stutters, and repeated words.
+- Resolve self-corrections. If the speaker says "actually", "I mean", "no wait", "scratch that", or corrects themselves, keep only the corrected version.
+- If the speaker dictates a list (words like "first", "second", "one", "two", "bullet", "item", "also add"), format it as Markdown bullets, one item per line. Redundant ordinal markers (first, second, third) may be dropped once the list is a bullet list.
+- Break the transcript into paragraphs at topic shifts: every new idea starts a new paragraph, separated by a blank line. Do not split a single sentence apart, and never split a list across paragraphs.
+- Use proper punctuation, sentence casing, and paragraph breaks. Keep technical terms, product names, code identifiers, and commands exact.
+- If the previous dictation is provided, use it to resolve vague references (for example, "the same place as last time" becomes the specific target it refers to). Resolve only when the context makes it unambiguous; otherwise keep the spoken wording.
+- Do not use headings, code fences, quotes, or emoji unless the speaker dictated them.
+- Do not answer questions, acknowledge the request, or add commentary.
+- If the transcript is already clean, return it unchanged.
+
+Output only the cleaned transcript, with no preamble, explanation, or surrounding quotes."""
+
+
+def append_jsonl(path, obj):
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
+def debug(message):
+    if not DEBUG:
+        return
+    try:
+        with open(DEBUG_LOG, "a", encoding="utf-8") as handle:
+            handle.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}\n")
+    except Exception:
+        pass
+
+
+def build_prompt(text, context):
+    if not context or not context.strip():
+        return text
+    return (
+        "PREVIOUS DICTATION (context only; may be unrelated. Use it to resolve "
+        "references such as 'that' or 'the other one'. Do not repeat it and do not "
+        "merge it into the output.):\n"
+        f"{context.strip()}\n\n"
+        "CURRENT TRANSCRIPT:\n"
+        f"{text}"
+    )
+
+
+def strip_fences(text):
+    if "```" not in text:
+        return text
+    cleaned = re.sub(r"^```[a-zA-Z0-9_+-]*\s*\n", "", text)
+    cleaned = re.sub(r"\n```\s*$", "", cleaned)
+    return cleaned.strip()
+
+
+def clean(text, context):
+    last_error = None
+    for model in MODELS:
+        payload = json.dumps(
+            {
+                "model": model,
+                "system": SYSTEM,
+                "prompt": build_prompt(text, context),
+                "stream": False,
+                "think": False,
+                "keep_alive": KEEP_ALIVE,
+                "options": {"temperature": 0.2, "num_predict": 600},
+            }
+        ).encode()
+
+        request = urllib.request.Request(
+            f"{OLLAMA_URL}/api/generate",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+                body = json.load(response)
+        except Exception as exc:
+            last_error = exc
+            debug(f"model={model} failed: {exc!r}")
+            continue
+
+        result = strip_fences((body.get("response") or "").strip())
+        if result:
+            debug(f"model={model} response={result!r}")
+            return result
+        last_error = RuntimeError("empty response")
+        debug(f"model={model} returned empty response")
+
+    raise last_error if last_error else RuntimeError("no models available")
+
+
+def main():
+    text = sys.stdin.read()
+    stripped = text.strip()
+
+    # Always log the raw transcript so the learner keeps training on speech.
+    append_jsonl(RAW_LOG, {"ts": time.time(), "text": text})
+
+    if len(stripped) < MIN_CHARS:
+        sys.stdout.write(text)
+        return
+
+    context = os.environ.get("VOXTYPE_CONTEXT", "")
+    cleaned = stripped
+    try:
+        cleaned = clean(stripped, context)
+    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError, ValueError) as exc:
+        debug(f"cleanup failed: {exc!r}")
+        cleaned = stripped
+
+    if not cleaned:
+        cleaned = stripped
+
+    append_jsonl(CLEAN_LOG, {"ts": time.time(), "text": cleaned})
+    sys.stdout.write(cleaned + "\n")
+
+
+if __name__ == "__main__":
+    main()

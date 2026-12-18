@@ -1,0 +1,40 @@
+diff --git i/ui/LauncherWindow.qml w/ui/LauncherWindow.qml
+index 74d0015..1a6262c 100644
+--- i/ui/LauncherWindow.qml
++++ w/ui/LauncherWindow.qml
+@@ -44,7 +44,7 @@ PanelWindow {
+   // output's size and scale arrive a few frames late); flipping these is one
+   // commit. It is remapped only to move to another monitor.
+   property bool mapped: false
+-  visible: window.mapped
++  visible: window.mapped && !!window.pinnedScreen
+   screen: window.pinnedScreen
+   property var pinnedScreen: null
+   function focusedScreen() {
+@@ -55,6 +55,26 @@ PanelWindow {
+     }
+     return window.pinnedScreen || (screens.length ? screens[0] : null)
+   }
++
++  // Unplugging or reconfiguring the monitor destroys the parked surface, but
++  // `mapped` would stay true and the launcher could never remap. Drop the dead
++  // surface and re-map on the focused screen when the outputs change.
++  Connections {
++    target: Quickshell
++    function onScreensChanged() {
++      if (window.pinnedScreen && Quickshell.screens.indexOf(window.pinnedScreen) < 0)
++        window.pinnedScreen = null
++      if (!window.shown) {
++        window.mapped = false
++        return
++      }
++      window.pinnedScreen = window.focusedScreen()
++      window.mapped = false
++      Qt.callLater(function() {
++        if (window.shown && window.pinnedScreen) window.mapped = true
++      })
++    }
++  }
+   mask: window.shown ? null : noInput
+   Region { id: noInput }
+   anchors { top: true; bottom: true; left: true; right: true }

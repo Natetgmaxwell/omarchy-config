@@ -1,0 +1,14 @@
+[Unit]
+Description=Reconnect dropped Bluetooth HID devices (Logitech Easy-Switch)
+After=bluetooth.service
+Wants=bluetooth.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/bt-reconnect
+Restart=always
+RestartSec=10
+Nice=10
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,2 @@
+#!/bin/bash
+exec "$HOME/.local/share/voxtype-learn/venv/bin/python" "$HOME/.local/share/voxtype-learn/tracker.py" "$@"

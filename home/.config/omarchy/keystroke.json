@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "palette": {},
+  "voice": {
+    "enabled": false
+  },
+  "providers": {
+    "ai": {
+      "provider": "claude"
+    },
+    "coffee": {
+      "enabled": true
+    }
+  }
+}

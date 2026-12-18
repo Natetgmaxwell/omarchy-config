@@ -1,0 +1,40 @@
+#!/bin/bash
+set -euo pipefail
+
+V="$HOME/.local/bin/voxtype"
+cfg="${XDG_CONFIG_HOME:-$HOME/.config}/voxtype/config.toml"
+
+usage() {
+  echo 'usage: voxtype-dict list'
+  echo '       voxtype-dict add "spoken form" "replacement"'
+  echo '       voxtype-dict rm "spoken form"'
+}
+
+case "${1:-list}" in
+  list)
+    python3 - "$cfg" <<'PY'
+import sys, tomllib
+with open(sys.argv[1], "rb") as f:
+    d = tomllib.load(f)
+r = (d.get("text") or {}).get("replacements") or {}
+for k in sorted(r):
+    print(f"{k}  ->  {r[k]}")
+PY
+    ;;
+  add)
+    [ $# -eq 3 ] || { usage; exit 2; }
+    "$V" config set "text.replacements.$2" "$3" >/dev/null
+    systemctl --user restart voxtype
+    echo "added: $2 -> $3"
+    ;;
+  rm)
+    [ $# -eq 2 ] || { usage; exit 2; }
+    "$V" config unset "text.replacements.$2" >/dev/null
+    systemctl --user restart voxtype
+    echo "removed: $2"
+    ;;
+  *)
+    usage
+    exit 2
+    ;;
+esac

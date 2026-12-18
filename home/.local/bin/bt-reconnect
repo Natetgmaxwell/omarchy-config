@@ -1,0 +1,31 @@
+#!/bin/bash
+# Reconnect trusted Bluetooth HID devices that have dropped their link.
+# Emulates the background reconnection macOS does silently. Logitech
+# Easy-Switch devices never tell a host "I'm back", so the host has to ask.
+
+INTERVAL="${BT_RECONNECT_INTERVAL:-30}"
+ATTEMPT_TIMEOUT=12
+
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
+
+is_hid() {
+  bluetoothctl info "$1" 2>/dev/null | grep -qiE 'Icon: input-|Human Interface Device'
+}
+
+attempt() {
+  local mac="$1"
+  bluetoothctl info "$mac" 2>/dev/null | grep -q 'Connected: yes' && return 0
+  timeout "$ATTEMPT_TIMEOUT" bluetoothctl connect "$mac" >/dev/null 2>&1
+  if bluetoothctl info "$mac" 2>/dev/null | grep -q 'Connected: yes'; then
+    log "reconnected $mac"
+  fi
+}
+
+log "bt-reconnect started (every ${INTERVAL}s)"
+while :; do
+  mapfile -t macs < <(bluetoothctl devices Trusted 2>/dev/null | awk '/^Device /{print $2}')
+  for mac in "${macs[@]}"; do
+    [ -n "$mac" ] && is_hid "$mac" && attempt "$mac"
+  done
+  sleep "$INTERVAL"
+done

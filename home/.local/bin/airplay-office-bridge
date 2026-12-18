@@ -1,0 +1,305 @@
+#!/usr/bin/env bash
+# AirPlay 2 bridge for the Office HomePod.
+#
+# Audio path: apps -> null sink (raop_sink.Office.bridge) -> parec ->
+# cliairplay (native AirPlay 2, transient pairing, PTP-following the HomePod)
+# -> HomePod.
+#
+# Design notes:
+#   * PipeWire events (pactl subscribe) start the session, so playback is not
+#     waiting on a polling interval.
+#   * The session is kept warm for IDLE_SECONDS, so replaying after a pause
+#     costs the receiver's queue depth instead of a full HAP + PTP handshake.
+#   * The sink volume is a control value only (the null sink's monitor runs at
+#     unity). It is mirrored to the HomePod's own volume over the command pipe,
+#     which is what the panel slider and the media keys drive.
+set -uo pipefail
+
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/airplay-office/bridge.conf"
+# shellcheck source=/dev/null
+source "$CONF"
+
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/airplay-office"
+LOG="$STATE_DIR/bridge.log"
+PCM="$STATE_DIR/pcm.fifo"
+CMD="$STATE_DIR/cmd.fifo"
+EVENTS="$STATE_DIR/events.fifo"
+CLI="${CLIAIRPLAY_BIN:-$HOME/.local/bin/cliairplay}"
+
+ROOM="${ROOM:-Office}"
+IDLE_SECONDS="${IDLE_SECONDS:-300}"
+LATENCY_MS="${LATENCY_MS:-200}"
+VOLUME_SYNC="${VOLUME_SYNC:-1}"
+TICK_SECONDS="${TICK_SECONDS:-1}"
+PAREC_LATENCY_MS="${PAREC_LATENCY_MS:-30}"
+
+mkdir -p "$STATE_DIR"
+touch "$LOG"
+
+CLI_PID=""
+PAREC_PID=""
+SUB_PID=""
+IDLE_SINCE=0
+TICKS=0
+LAST_VOL=""
+NEEDS_DISCOVER=0
+NEXT_TRY=0
+
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$LOG"; }
+
+# ---------------------------------------------------------------- PipeWire ---
+
+sink_exists() {
+  pactl list short sinks 2>/dev/null |
+    awk -v s="$SINK" '$2 == s { found = 1 } END { exit !found }'
+}
+
+sink_index() {
+  pactl list short sinks 2>/dev/null |
+    awk -v s="$SINK" '$2 == s { print $1; exit }'
+}
+
+sink_volume() {
+  local out idx
+  idx=$(sink_index)
+  [[ -n "$idx" ]] || return 1
+  out=$(pactl get-sink-volume "$idx" 2>/dev/null) || return 1
+  printf '%s' "$out" | grep -o '[0-9]\+%' | head -n1 | tr -d '%'
+}
+
+default_sink() { pactl get-default-sink 2>/dev/null || true; }
+
+group_has_sink() {
+  local id name args
+  while read -r id name args; do
+    [[ "$name" == "module-combine-sink" ]] || continue
+    [[ "$args" == *"sink_name=$GROUP"* ]] || continue
+    [[ "$args" == *"slaves="*"$SINK"* ]] && return 0
+  done < <(pactl list short modules 2>/dev/null)
+  return 1
+}
+
+sink_has_input() {
+  local idx
+  idx=$(sink_index) || return 1
+  [[ -n "$idx" ]] || return 1
+  pactl list short sink-inputs 2>/dev/null |
+    awk -v i="$idx" '$2 == i { found = 1 } END { exit !found }'
+}
+
+should_run() {
+  local def
+  def=$(default_sink)
+  [[ "$def" == "$SINK" ]] && return 0
+  [[ "$def" == "$GROUP" ]] && group_has_sink && return 0
+  sink_has_input
+}
+
+# --------------------------------------------------------------- discovery ---
+
+# Refresh HOST/PORT from mDNS. Only used when a connect attempt fails, so its
+# (fast, cache-backed) resolve never delays a normal start. TXT is kept from
+# the config: the _raop record lacks the _airplay features/flags fields that
+# select the native AP2 realtime stream the HomePod renders.
+resolve_device() {
+  local out
+  out=$(avahi-browse -rt _raop._tcp 2>/dev/null) || return 1
+  printf '%s\n' "$out" | awk -v room="$ROOM" '
+    /^=/ {
+      if (hit) { exit }
+      hit = ($0 ~ ("@" room "[ \t]") || $0 ~ ("[ \t]" room "[ \t]"))
+      next
+    }
+    hit && /^[ \t]*address = \[/ && !/:/ { gsub(/.*address = \[|\].*/, ""); ip = $0 }
+    hit && /^[ \t]*port = \[/             { gsub(/.*port = \[|\].*/, ""); port = $0 }
+    END { if (ip != "") printf "%s|%s\n", ip, port }
+  '
+}
+
+rediscover() {
+  local dev host port
+  dev=$(resolve_device) || return 1
+  [[ -n "$dev" ]] || return 1
+  IFS='|' read -r host port <<<"$dev"
+  [[ -n "$host" ]] || return 1
+  if [[ "$host" != "$HOST" ]]; then
+    log "rediscovered $ROOM at $host (was $HOST)"
+  fi
+  HOST="$host"
+  [[ -n "$port" ]] && PORT="$port"
+  return 0
+}
+
+# ---------------------------------------------------------------- session ---
+
+send_cmd() {
+  [[ -p "$CMD" ]] || return 1
+  timeout 2 bash -c 'printf "%s\n" "$@" > "$0"' "$CMD" "$@" 2>/dev/null
+}
+
+sync_volume() {
+  [[ "$VOLUME_SYNC" == "1" ]] || return 0
+  [[ -n "$CLI_PID" ]] || return 0
+  local vol
+  vol=$(sink_volume) || return 0
+  [[ -n "$vol" ]] || return 0
+  [[ "$vol" == "$LAST_VOL" ]] && return 0
+  LAST_VOL="$vol"
+  send_cmd "ACTION=VOLUME" "VOLUME=$vol" && log "volume -> $vol"
+}
+
+start_bridge() {
+  [[ -n "$CLI_PID" ]] && return 0
+  sink_exists || { log "sink $SINK not present; waiting"; return 1; }
+
+  if [[ "$NEEDS_DISCOVER" == "1" ]]; then
+    rediscover || log "rediscovery failed; keeping $HOST"
+    NEEDS_DISCOVER=0
+  fi
+
+  local iface="$IFACE" vol
+  if [[ -z "$iface" || "$iface" == "auto" ]]; then
+    iface=$(ip route get "$HOST" 2>/dev/null |
+      awk '{ for (i = 1; i <= NF; i++) if ($i == "src") { print $(i + 1); exit } }')
+  fi
+  if [[ -z "$iface" ]]; then
+    log "could not determine local interface for $HOST"
+    return 1
+  fi
+
+  vol=$(sink_volume) || true
+  [[ -n "$vol" ]] || vol="$VOLUME"
+
+  log "starting bridge to $HOST:$PORT (sink $SINK, volume $vol, latency ${LATENCY_MS}ms)"
+  rm -f "$PCM" "$CMD"
+  mkfifo "$PCM" "$CMD"
+
+  local offset
+  offset=$(wc -l <"$LOG" 2>/dev/null || echo 0)
+
+  "$CLI" --protocol airplay2 --ap2-native --if "$iface" --port "$PORT" \
+    --txt "$TXT" --volume "$vol" --dacp "$DACP" --latency "$LATENCY_MS" \
+    --activeremote "$ACTIVEREMOTE" --cmdpipe "$CMD" "$HOST" \
+    <"$PCM" >>"$LOG" 2>&1 &
+  CLI_PID=$!
+
+  parec --device="$SINK.monitor" --format=s16le --rate=44100 \
+    --channels=2 --latency-msec="$PAREC_LATENCY_MS" --raw >"$PCM" 2>>"$LOG" &
+  PAREC_PID=$!
+
+  local i
+  for i in $(seq 1 100); do
+    if ! kill -0 "$CLI_PID" 2>/dev/null; then
+      log "cliairplay exited during startup"
+      stop_bridge
+      NEEDS_DISCOVER=1
+      return 1
+    fi
+    if tail -n +$((offset + 1)) "$LOG" | grep -q 'Command pipe ready'; then
+      break
+    fi
+    sleep 0.1
+  done
+
+  if ! tail -n +$((offset + 1)) "$LOG" | grep -q 'Command pipe ready'; then
+    log "timed out waiting for the command pipe"
+    stop_bridge
+    NEEDS_DISCOVER=1
+    return 1
+  fi
+
+  LAST_VOL="$vol"
+  send_cmd 'START_UNIX_MS=0' 'ACTION=START' || true
+  log "bridge started (cli=$CLI_PID parec=$PAREC_PID)"
+  return 0
+}
+
+stop_bridge() {
+  [[ -z "$CLI_PID" && -z "$PAREC_PID" ]] && return 0
+  log "stopping bridge"
+  send_cmd 'ACTION=DISCONNECT' || true
+  sleep 0.3
+  [[ -n "$PAREC_PID" ]] && kill "$PAREC_PID" 2>/dev/null || true
+  [[ -n "$CLI_PID" ]] && kill "$CLI_PID" 2>/dev/null || true
+  [[ -n "$PAREC_PID" ]] && wait "$PAREC_PID" 2>/dev/null || true
+  [[ -n "$CLI_PID" ]] && wait "$CLI_PID" 2>/dev/null || true
+  CLI_PID=""
+  PAREC_PID=""
+  LAST_VOL=""
+  IDLE_SINCE=0
+  rm -f "$PCM" "$CMD"
+}
+
+# ------------------------------------------------------------------ events ---
+
+start_subscriber() {
+  [[ -n "$SUB_PID" ]] && kill "$SUB_PID" 2>/dev/null
+  pactl subscribe >"$EVENTS" 2>/dev/null &
+  SUB_PID=$!
+}
+
+# Runs on every tick: start on demand, stop when idle, recover a dead session.
+tick() {
+  if should_run; then
+    IDLE_SINCE=0
+    if [[ -z "$CLI_PID" ]]; then
+      local now
+      now=$(date +%s)
+      if ((now >= NEXT_TRY)); then
+        start_bridge || NEXT_TRY=$(($(date +%s) + 5))
+      fi
+    elif ! kill -0 "$CLI_PID" 2>/dev/null; then
+      log "cliairplay exited; restarting"
+      stop_bridge
+      NEEDS_DISCOVER=1
+    fi
+  elif [[ -n "$CLI_PID" ]]; then
+    local now
+    now=$(date +%s)
+    [[ "$IDLE_SINCE" -eq 0 ]] && IDLE_SINCE=$now
+    if ((now - IDLE_SINCE >= IDLE_SECONDS)); then
+      stop_bridge
+    fi
+  fi
+
+  sync_volume
+
+  if [[ -n "$SUB_PID" ]] && ! kill -0 "$SUB_PID" 2>/dev/null; then
+    start_subscriber
+  fi
+}
+
+cleanup() {
+  log "received termination"
+  stop_bridge
+  [[ -n "$SUB_PID" ]] && kill "$SUB_PID" 2>/dev/null || true
+  exit 0
+}
+trap cleanup INT TERM
+
+# Read-write open so the reader never sees EOF and the writer never blocks.
+rm -f "$EVENTS"
+mkfifo -m 600 "$EVENTS"
+exec 8<>"$EVENTS"
+start_subscriber
+
+log "service starting (room $ROOM, idle ${IDLE_SECONDS}s, latency ${LATENCY_MS}ms)"
+
+# Block until an event or TICK_SECONDS, whichever comes first: events start the
+# session immediately, the timeout drives idle shutdown and volume tracking.
+while true; do
+  if IFS= read -r -t "$TICK_SECONDS" -u 8 line; then
+    case "$line" in
+      *"on sink"* | *"on sink-input"* | *"on server"*) tick ;;
+    esac
+  else
+    tick
+  fi
+
+  TICKS=$((TICKS + 1))
+  if ((TICKS % 60 == 0)) &&
+    (($(stat -c%s "$LOG" 2>/dev/null || echo 0) > 10485760)); then
+    : >"$LOG"
+    log "log truncated at 10 MiB"
+  fi
+done

@@ -1,0 +1,24 @@
+# Third-party Omarchy shell plugins used on this machine.
+# Format: <plugin-id> <git-url> [disabled]
+# (the id is what `omarchy plugin list --json` reports; "disabled" installs without enabling)
+#
+# Restore with install.sh, or individually with `omarchy plugin add <url> --enable`.
+# Not listed here (not installed from git):
+#   flux, superwhisper.panel   - ship with their desktop apps (fluxd, /opt/superwhisper)
+#   nateterrence.workspaces    - local plugin, in plugins/local/ of this repo
+#   dandiccf.battery-care      - symlinked to a local checkout during development; the
+#                                URL below is the published copy
+
+io.github.kylekincer.airplay-audio	https://github.com/KyleKincer/omarchy-airplay-audio.git
+io.github.thisisgm.omapods	https://github.com/thisisgm/omarchy-pods.git
+melonamin.apple-music	https://github.com/Natetgmaxwell/omarchy-apple-music.git
+dandiccf.battery-care	https://github.com/Dandiccf/omarchy-plugin-battery-care.git
+nixfred.blip	https://github.com/nixfred/blip.git
+io.github.sirjul1337.lock-explorer	https://github.com/SirJul1337/omarchy-lock-explorer.git
+io.github.jeremylanger.nightlight	https://github.com/jeremylanger/omarchy-nightlight.git
+io.github.twiking.omacontrol	https://github.com/twiking/omacontrol.git
+fkcodes.key-promoter	https://github.com/ForrestKnight/omarchy-key-promoter.git
+akshar.radio-atlas	https://github.com/AksharP5/omarchy-radio-atlas.git
+crmne.hyprmoncfg	https://github.com/crmne/omarchy-hyprmoncfg.git
+typecraft.omacast	https://github.com/nchudleigh/oma-cast
+tornikegomareli.spaces	https://github.com/tornikegomareli/omarchy-spaces.git	disabled
