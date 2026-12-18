@@ -4,6 +4,8 @@ This repository contains my personal [Omarchy](https://omarchy.org) setup. It ho
 
 The setup belongs to one laptop on one desk. Do not copy it as it is. Use it as a base, and let your AI agent adapt it to your machine.
 
+![My desktop on the Sumi theme: a dark wallpaper with the Omarchy bar at the top](docs/images/desktop.webp)
+
 ## Start here
 
 ### Give this repository to your agent
@@ -37,32 +39,45 @@ The script replaces files in your home folder. Back up your current files first.
 
 ## What the setup contains
 
-- **Desktop and input**
-  - Media keys for AirPlay and dictation
-  - Tap-to-click and natural scroll on the laptop trackpad
-  - A flat mouse curve
-  - Dimmed inactive windows and proportional blur
-  - Monitor recall when a screen connects
-- **Shell and look**
-  - A personal bar layout
-  - A custom lock screen
-  - The Sumi theme with a darker bar
-  - Custom welcome and screensaver text
-  - OpenCode as the default AI agent
-- **Plugins**
-  - 13 third-party plugins, listed with links
-  - One local workspaces widget with app icons
-  - A small fix for the omacast launcher
-- **HomePod AirPlay bridge**
-  - Turns an office HomePod mini into a normal audio output
-  - Starts on demand and stays ready for five minutes
-  - Keeps the HomePod volume and the system volume in step
-  - Finds the HomePod again if its address changes
-- **Helpers**
-  - Reconnect for Bluetooth mice and keyboards that drop their link
-  - A pairing helper for AirPods
-  - A dictation learning loop and cleanup hook
-  - A safe update runner
+### Desktop and input
+
+- Media keys for AirPlay and dictation
+- Tap-to-click and natural scroll on the laptop trackpad
+- A flat mouse curve
+- Dimmed inactive windows and proportional blur
+- Monitor recall when a screen connects
+
+### Shell and look
+
+- A personal bar layout
+- A custom lock screen
+- The Sumi theme with a darker bar
+- Custom welcome and screensaver text
+- OpenCode as the default AI agent
+
+![The bar in three parts: workspaces on the left, the clock and status icons in the middle, and the tray on the right](docs/images/bar.webp)
+
+### Plugins
+
+- 13 third-party plugins, listed with links
+- One local workspaces widget with app icons
+- A small fix for the omacast launcher
+
+### HomePod AirPlay bridge
+
+- Turns an office HomePod mini into a normal audio output
+- Starts on demand and stays ready for five minutes
+- Keeps the HomePod volume and the system volume in step
+- Finds the HomePod again if its address changes
+
+<img src="docs/images/airplay-panel.webp" width="300" alt="The audio panel with Office (AirPlay 2) selected. Other speakers in the list are blurred.">
+
+### Helpers
+
+- Reconnect for Bluetooth mice and keyboards that drop their link
+- A pairing helper for AirPods
+- A dictation learning loop and cleanup hook
+- A safe update runner
 
 ## Parts that are not in this repository
 

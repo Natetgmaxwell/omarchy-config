@@ -5,6 +5,7 @@ Technical detail for the files in this repository. You do not need this file to 
 ## Layout
 
 ```
+docs/images/                    screenshots used in README.md
 home/     mirrors $HOME — copied over your config by install.sh
   .config/hypr/                 Hyprland overrides (bindings, input, look'n'feel, monitors)
   .config/omarchy/              Omarchy shell state, hooks, branding, lock designs, plugin state
