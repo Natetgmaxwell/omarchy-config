@@ -50,18 +50,16 @@ The script replaces files in your home folder. Back up your current files first.
 ### Shell and look
 
 - A personal bar layout
-- A custom lock screen
-- The Sumi theme with a darker bar
+- The [Sumi](https://github.com/HANCORE-linux/omarchy-sumi-theme) theme, with a local override for a darker bar
+- A custom lock screen, based on the Ring design from [Lock Screen Explorer](https://github.com/SirJul1337/omarchy-lock-explorer)
 - Custom welcome and screensaver text
 - OpenCode as the default AI agent
 
-![The bar in three parts: workspaces on the left, the clock and status icons in the middle, and the tray on the right](docs/images/bar.webp)
+![The bar in three parts: workspaces, clock and status, and the tray](docs/images/bar.webp)
 
-### Plugins
+The theme is [Sumi](https://github.com/HANCORE-linux/omarchy-sumi-theme). My only local change is `themes/sumi/shell.toml` in this repo.
 
-- 13 third-party plugins, listed with links
-- One local workspaces widget with app icons
-- A small fix for the omacast launcher
+[![Sumi theme preview](docs/images/sumi.webp)](https://github.com/HANCORE-linux/omarchy-sumi-theme)
 
 ### HomePod AirPlay bridge
 
@@ -70,7 +68,32 @@ The script replaces files in your home folder. Back up your current files first.
 - Keeps the HomePod volume and the system volume in step
 - Finds the HomePod again if its address changes
 
-<img src="docs/images/airplay-panel.webp" width="300" alt="The audio panel with Office (AirPlay 2) selected. Other speakers in the list are blurred.">
+![The audio panel with Office (AirPlay 2) selected. Other speakers in the list are blurred.](docs/images/airplay-panel.webp)
+
+![How audio reaches the HomePod: any app plays to the Office (AirPlay 2) output, the bridge sends it to the HomePod mini](docs/images/bridge.webp)
+
+### Plugins I use
+
+- **Enabled**
+  - [AirPlay Audio](https://github.com/KyleKincer/omarchy-airplay-audio) — play to AirPlay speakers from the audio panel, with per-room volume
+  - [AirPods](https://github.com/thisisgm/omarchy-pods) — per-pod and case battery, listening modes, and noise control
+  - [Apple Music](https://github.com/Natetgmaxwell/omarchy-apple-music) — my fork of [melonamin's](https://github.com/melonamin/omarchy-apple-music) dropdown with queue, spectrum, and mini-player
+  - [Battery Care](https://github.com/Dandiccf/omarchy-plugin-battery-care) — charge limit, battery health, power profiles, and temporary full charge
+  - [Blip](https://github.com/nixfred/blip) — iMessage in the bar through a Mac
+  - [Flux](https://github.com/bjarneo/flux) — clipboard, files, notifications, and media with your phone; the plugin ships with the app
+  - [hyprmoncfg](https://github.com/crmne/omarchy-hyprmoncfg) — saves monitor layouts and brings them back when a screen connects
+  - [Lock Screen Explorer](https://github.com/SirJul1337/omarchy-lock-explorer) — lock screen designs, a picker, and a designer
+  - [Night Light](https://github.com/jeremylanger/omarchy-nightlight) — night light switch and schedule for hyprsunset
+  - [OmaControl](https://github.com/twiking/omacontrol) — one window for Omarchy settings
+  - [Omarchy Key Promoter](https://github.com/ForrestKnight/omarchy-key-promoter) — shows the shortcut when you reach for the menu instead
+  - [omacast](https://github.com/nchudleigh/oma-cast) — a launcher; my [local patch](plugins/typecraft.omacast.patch) keeps it on the focused screen
+  - [Radio Atlas](https://github.com/AksharP5/omarchy-radio-atlas) — live radio on a globe
+  - [Superwhisper](https://superwhisper.com) — dictation status and history in the bar; the plugin ships with the app
+  - [My Workspaces](plugins/local/nateterrence.workspaces) — my local workspaces widget with monochrome app glyphs (in this repo)
+- **Installed but off**
+  - [Spaces](https://github.com/tornikegomareli/omarchy-spaces) — workspace switcher that shows the apps on each workspace
+
+Install URLs for all third-party plugins are in [`plugins/plugins.txt`](plugins/plugins.txt).
 
 ### Helpers
 

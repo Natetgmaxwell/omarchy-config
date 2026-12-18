@@ -93,8 +93,9 @@ If it ever crackles, raise `LATENCY_MS` in `bridge.conf` (250 → 300) and resta
 
 ## Plugins
 
-- **Third-party** (`plugins/plugins.txt`): AirPlay Audio, AirPods, Apple Music, Battery Care, Blip, Lock Screen Explorer, Night Light, OmaControl, Omarchy Key Promoter, Radio Atlas, hyprmoncfg, omacast, and Spaces (installed, disabled).
-- **App-provided, not installed from git**: `flux` (ships with fluxd) and `superwhisper.panel` (`/opt/superwhisper` symlink).
+- **Third-party** (`plugins/plugins.txt`): [AirPlay Audio](https://github.com/KyleKincer/omarchy-airplay-audio), [AirPods](https://github.com/thisisgm/omarchy-pods), [Apple Music](https://github.com/Natetgmaxwell/omarchy-apple-music), [Battery Care](https://github.com/Dandiccf/omarchy-plugin-battery-care), [Blip](https://github.com/nixfred/blip), [hyprmoncfg](https://github.com/crmne/omarchy-hyprmoncfg), [Lock Screen Explorer](https://github.com/SirJul1337/omarchy-lock-explorer), [Night Light](https://github.com/jeremylanger/omarchy-nightlight), [OmaControl](https://github.com/twiking/omacontrol), [Omarchy Key Promoter](https://github.com/ForrestKnight/omarchy-key-promoter), [omacast](https://github.com/nchudleigh/oma-cast), [Radio Atlas](https://github.com/AksharP5/omarchy-radio-atlas), and [Spaces](https://github.com/tornikegomareli/omarchy-spaces) (installed, disabled).
+- **App-provided, not installed from git**: [Flux](https://github.com/bjarneo/flux) (ships with fluxd) and [Superwhisper](https://superwhisper.com) (`/opt/superwhisper` symlink).
+- **Theme**: [Sumi](https://github.com/HANCORE-linux/omarchy-sumi-theme), with the local `shell.toml` override in `themes/sumi/`.
 - **Local**: `nateterrence.workspaces` — a copy of Omarchy's workspace widget (`omarchy.workspaces`) with monochrome app glyphs, in `plugins/local/nateterrence.workspaces/`.
 - **Local patch**: `plugins/typecraft.omacast.patch` keeps the omacast launcher on the focused screen after a monitor unplug/reconfigure; `install.sh` applies it when the plugin is a git checkout and the patch is not already in.
 
