@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Register the X web app (Taskbar Tab) in the Omarchy Zen profile."""
+
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+APP_UUID = "6c8c0f5a-3e3d-4f5b-9a7c-2f6e8d1c4b9a"
+APP_NAME = "X"
+APP_URL = "https://x.com/"
+APP_ICON_SOURCE = Path("/usr/share/icons/hicolor/256x256/apps/x.png")
+SHORTCUT = "X.desktop"
+
+
+def zen_profiles() -> list[Path]:
+    default = os.environ.get("ZEN_PROFILE_DIR")
+    if default:
+        return [Path(default).expanduser()]
+    zen_root = Path.home() / ".config/zen"
+    if not zen_root.is_dir():
+        return []
+    return [
+        p for p in sorted(zen_root.iterdir()) if p.is_dir() and (p / "prefs.js").exists()
+    ]
+
+
+def ensure_taskbar_pref(profile: Path) -> None:
+    user_js = profile / "user.js"
+    text = user_js.read_text() if user_js.exists() else ""
+    line = 'user_pref("browser.taskbarTabs.enabled", true);'
+    if line in text:
+        return
+    if text and not text.endswith("\n"):
+        text += "\n"
+    user_js.write_text(text + line + "\n")
+
+
+def register_taskbar_tab(profile: Path) -> None:
+    taskbar_dir = profile / "taskbartabs"
+    taskbar_dir.mkdir(parents=True, exist_ok=True)
+    registry = taskbar_dir / "taskbartabs.json"
+    if registry.exists():
+        try:
+            data = json.loads(registry.read_text())
+        except (OSError, ValueError):
+            data = {}
+    else:
+        data = {}
+    data.setdefault("version", 1)
+    tabs = data.setdefault("taskbarTabs", [])
+    entry = {
+        "id": APP_UUID,
+        "scopes": [{"hostname": "x.com"}, {"hostname": "twitter.com"}],
+        "userContextId": 0,
+        "startUrl": APP_URL,
+        "name": APP_NAME,
+        "shortcutRelativePath": SHORTCUT,
+    }
+    for index, tab in enumerate(tabs):
+        if tab.get("id") == APP_UUID:
+            tabs[index] = entry
+            break
+    else:
+        tabs.append(entry)
+    registry.write_text(json.dumps(data, indent=2) + "\n")
+
+    if APP_ICON_SOURCE.exists():
+        icons = taskbar_dir / "icons"
+        icons.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(APP_ICON_SOURCE, icons / f"{APP_UUID}.png")
+
+
+def main() -> int:
+    profiles = [p for p in zen_profiles() if p.exists()]
+    if not profiles:
+        print("omarchy-zen-x-install: no Zen profile found", file=sys.stderr)
+        return 1
+    for profile in profiles:
+        ensure_taskbar_pref(profile)
+        register_taskbar_tab(profile)
+        print(f"Registered X web app in {profile}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

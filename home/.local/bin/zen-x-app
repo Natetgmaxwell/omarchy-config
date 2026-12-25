@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Zen Omarchy X app: focus the running X taskbar-tab window or launch it.
+set -euo pipefail
+
+MODE="${1:-open}"
+ZEN="$HOME/.local/bin/zen-omarchy"
+APP_UUID="6c8c0f5a-3e3d-4f5b-9a7c-2f6e8d1c4b9a"
+APP_CLASS="X"
+
+window_address() {
+  command -v hyprctl >/dev/null 2>&1 || return 0
+  command -v jq >/dev/null 2>&1 || return 0
+  hyprctl clients -j 2>/dev/null |
+    jq -r --arg class "$APP_CLASS" '.[] | select(.class == $class) | .address' |
+    head -n 1
+}
+
+focus_window() {
+  local address="$1"
+  [[ -n $address ]] || return 1
+  command -v hyprctl >/dev/null 2>&1 || return 0
+  hyprctl dispatch "hl.dsp.focus({ window = \"address:$address\" })" >/dev/null 2>&1
+}
+
+send_compose_shortcut() {
+  command -v hyprctl >/dev/null 2>&1 || return 0
+  hyprctl dispatch 'hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "N", state = "down" }))' >/dev/null 2>&1 || true
+  sleep 0.05
+  hyprctl dispatch 'hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "N", state = "up" }))' >/dev/null 2>&1 || true
+}
+
+address=$(window_address)
+if [[ -n $address ]]; then
+  focus_window "$address"
+  if [[ $MODE == compose ]]; then
+    sleep 0.15
+    send_compose_shortcut
+  fi
+  exit 0
+fi
+
+setsid -f "$ZEN" \
+  -taskbar-tab "$APP_UUID" \
+  -new-window "https://x.com/" \
+  -container 0 \
+  >/dev/null 2>&1 </dev/null
+
+if [[ $MODE == compose ]]; then
+  for _ in $(seq 1 60); do
+    address=$(window_address)
+    [[ -n $address ]] && break
+    sleep 0.1
+  done
+  if [[ -n $address ]]; then
+    focus_window "$address"
+    sleep 0.3
+    send_compose_shortcut
+  fi
+fi

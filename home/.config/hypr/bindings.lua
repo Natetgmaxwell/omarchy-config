@@ -106,3 +106,9 @@ o.bind("SUPER + CTRL + ALT + LEFT", "Move workspace to left monitor", o.workspac
 o.bind("SUPER + CTRL + ALT + RIGHT", "Move workspace to right monitor", o.workspaces.move_to_monitor("r"))
 o.bind("SUPER + CTRL + ALT + UP", "Move workspace to up monitor", o.workspaces.move_to_monitor("u"))
 o.bind("SUPER + CTRL + ALT + DOWN", "Move workspace to down monitor", o.workspaces.move_to_monitor("d"))
+
+-- ── X web app (Zen taskbar tab) ──────────────────────────────────────
+-- Replace Omarchy's Chromium webapp bindings for X with the Zen Omarchy
+-- Taskbar Tab launcher; focus the existing X window instead of duplicating it.
+o.rebind("SUPER + SHIFT + X", "X", "/home/nateterrence/.local/bin/zen-x-app")
+o.rebind("SUPER + SHIFT + ALT + X", "X Post", "/home/nateterrence/.local/bin/zen-x-app compose")

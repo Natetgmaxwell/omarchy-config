@@ -12,16 +12,15 @@ home/     mirrors $HOME — copied over your config by install.sh
   .config/pipewire/pipewire.conf.d/   AirPlay discovery filter + virtual HomePod sink
   .config/airplay-office/       HomePod bridge config (host, latency, idle, volume)
   .config/systemd/user/         airplay-office-bridge, bt-reconnect, voxtype units + drop-ins
-  .config/chromium-flags.conf   Chromium flags, including the local X webapp helper extension
-  .config/chromium/NativeMessagingHosts/  native host registration for that extension
-  .local/bin/                   bridge, Bluetooth helpers, safe-update, voxtype hooks, Chromium helpers
-  .local/share/open-in-default-browser/   X webapp helper extension
+  .config/chromium-flags.conf   Chromium flags (kept for other Chromium web apps)
+  .local/bin/                   bridge, Bluetooth helpers, safe-update, voxtype hooks, Zen X launcher
+  .local/share/applications/X.desktop  Zen X web app launcher entry
 themes/sumi/shell.toml          local override on top of the Sumi theme
 plugins/
   plugins.txt                   third-party plugins: id + git URL
   local/nateterrence.workspaces/  custom bar workspace widget
   typecraft.omacast.patch       local fix for omacast on monitor layout changes
-install.sh                      copies everything into place, binds Ctrl+Shift+C, installs plugins/theme, enables services
+install.sh                      copies everything into place, registers X in Zen, installs plugins/theme, enables services
 ```
 
 ## `~/.config/hypr`
@@ -29,7 +28,7 @@ install.sh                      copies everything into place, binds Ctrl+Shift+C
 | File | What is custom |
 |---|---|
 | `hyprland.lua` | Loads `hypr/omacast`, `hypr/omacontrol`, and `hyprmoncfg-monitors.lua` last so monitor rules win; otherwise stock |
-| `bindings.lua` | Media keys (`XF86Audio*`, `ALT+`) → `omarchy-airplay-multiroom` with per-room volume; Right Option → `superwhisper record`; `SUPER+SHIFT+F` → flea; `SUPER+ALT+SHIFT+F` → flea in cwd; flea picker floating rule |
+| `bindings.lua` | Media keys (`XF86Audio*`, `ALT+`) → `omarchy-airplay-multiroom` with per-room volume; Right Option → `superwhisper record`; `SUPER+SHIFT+F` → flea; `SUPER+ALT+SHIFT+F` → flea in cwd; flea picker floating rule; `SUPER+SHIFT+X` → Zen X app; `SUPER+SHIFT+ALT+X` → Zen X compose |
 | `input.lua` | Tap-to-click on `apple-spi-trackpad`; natural scroll on the trackpad, traditional on mice; MX Master 3 on a flat accel curve; K855 Alt/Super swap lives in a udev hwdb rule (see comment) |
 | `looknfeel.lua` | Omaland-managed block: `dim_inactive`, `dim_strength 0.15`, proportional blur, dwindle `smart_split` |
 | `monitors.lua` | Leftover `eDP-1` / scale 1.6 rules |
@@ -111,17 +110,20 @@ Stock Omarchy plugins left enabled are whatever `shell.json` lists; stock ones d
 | `bt-reconnect` | Reconnects trusted Bluetooth HID devices (Logitech Easy-Switch style) that drop their link; runs as `bt-reconnect.service` |
 | `pair-airpods` | Puts AirPods into pairing with BlueZ (scans classic BR/EDR, pauses librepods while doing it) |
 | `omarchy-safe-update` | Detached `omarchy update -y` runner with start/status/wait/log and a log-volume cap |
-| `omarchy-chromium-open-in-browser-host` | Native-messaging host that opens Chromium links in the default browser and copies X post links to the system clipboard |
-| `omarchy-chromium-bind-x-copy-link` | Writes the `Ctrl+Shift+C` → `copy-x-link` command binding into closed Chromium-family profile Preferences files |
+| `zen-x-app` | Focuses the running Zen X taskbar-tab window (Hyprland class `X`) or starts it detached; `compose` also sends X's `n` shortcut to open the post composer |
+| `omarchy-zen-x-install` | Adds the X Taskbar Tab entry, icon, and `browser.taskbarTabs.enabled` pref to every Zen profile with a `prefs.js` |
 | `voxtype-learn`, `voxtype-learn-hook`, `voxtype-dict`, `voxtype-clean-hook` | Dictation learning loop, custom-vocabulary helper, and an Ollama post-processing hook |
 
-## Chromium X webapp helper
+## Zen Omarchy X web app
 
-`home/.local/share/open-in-default-browser/` is a Chromium extension loaded from `~/.config/chromium-flags.conf` alongside Omarchy's bundled extensions. On `x.com` and `twitter.com` it opens links that leave X in the system default browser, and it registers a `copy-x-link` command for `Ctrl+Shift+C`.
+X runs in **Zen Omarchy** as a Firefox Taskbar Tab (Web App), not in Chromium. The window has a dedicated Wayland class `X` and the normal X launcher entry, but its content is pure page: `share/zen-userchrome.css.tpl` in the Zen Omarchy repo hides the sidebar, navigation toolbar, and framed-page gutter for `:root[taskbartab]` windows, so there is no browser chrome or sidebar at all.
 
-When the command fires on X, the content script copies the focused post's canonical `https://x.com/<user>/status/<id>` link; on a post page or photo viewer it falls back to the current post URL, and on other X pages to the current page URL without query or hash. The background worker sends the URL through the native host, which puts it on the Wayland clipboard with `wl-copy` and shows Omarchy's usual "URL copied to clipboard" toast.
+- `omarchy-zen-x-install` registers the taskbar tab (`https://x.com/`, scopes `x.com` and `twitter.com`, name `X`, shortcut `X.desktop`) and saves the X icon under the profile's `taskbartabs/`. It also appends `browser.taskbarTabs.enabled = true` to `user.js`. It updates every Zen profile in `~/.config/zen` that has a `prefs.js`; restart Zen after running it. The prebuilt Zen Omarchy runtime also defaults this pref on (see the `zen-omarchy` repo).
+- `X.desktop` uses `Exec=/home/nateterrence/.local/bin/zen-x-app` and `StartupWMClass=X`. `zen-x-app` finds an existing Hyprland window with class `X` and focuses it, or runs `zen-omarchy -taskbar-tab 6c8c0f5a-3e3d-4f5b-9a7c-2f6e8d1c4b9a -new-window https://x.com/ -container 0` detached. With `compose` it also sends `n` to open X's composer.
+- `bindings.lua` rebinds Omarchy's default Chromium webapp shortcuts for X: `SUPER+SHIFT+X` opens/focuses X, `SUPER+SHIFT+ALT+X` opens compose.
+- `Ctrl+Shift+C` uses Zen's built-in Copy URL shortcut (it is already bound in Zen and never opens DevTools). On an X post page it copies the post URL; on the home timeline it copies `https://x.com/home`.
 
-Chromium does not auto-assign a suggested shortcut that clashes with DevTools' Inspect Element (`Ctrl+Shift+C`), so `omarchy-chromium-bind-x-copy-link` writes the binding into `extensions.commands` in each closed Chromium-family profile's `Preferences`. The browser must be closed while it runs; `install.sh` calls it. Open and close Chromium once after installing this repo on a fresh machine so the extension registers its commands, then rerun the script. If a profile carried an older version of this extension and `Ctrl+Shift+C` still opens DevTools, close Chromium, remove `<profile>/Service Worker`, and reopen so Chromium rebuilds the stale extension service-worker cache.
+The previous Chromium X extension and native-host shortcut helper were removed from this repo. The Chromium flags file remains only for the other Chromium web apps (Discord, Google apps, HEY, WhatsApp, YouTube, Basecamp); the X Chromium window is no longer used.
 
 **Services** (`home/.config/systemd/user`): `airplay-office-bridge.service`, `bt-reconnect.service`, `voxtype.service`, `voxtype-learn.service` (+ `debug.conf` drop-in), and `owed.service.d/priority.conf`, which keeps the animated wallpaper from starving input.
 
@@ -134,6 +136,6 @@ cd omarchy-config
 ./install.sh
 ```
 
-`install.sh` copies `home/` over `$HOME`, installs the local and third-party plugins, applies the omacast patch, installs the Sumi theme with its local override, restarts audio, and enables the user services. It overwrites existing files, so back up first.
+`install.sh` copies `home/` over `$HOME`, registers X in the Zen profiles, installs the local and third-party plugins, applies the omacast patch, installs the Sumi theme with its local override, restarts audio, and enables the user services. Restart Zen after installing to pick up the taskbar-tab pref and registry. It overwrites existing files, so back up first.
 
 Not included, install separately if wanted: `cliairplay` (the bridge dependency), the voxtype and librepods binaries, the TLauncher scripts (they live in [tlauncher-omarchy](https://github.com/Natetgmaxwell/tlauncher-omarchy)), and the app-provided plugins `flux` and `superwhisper.panel`.

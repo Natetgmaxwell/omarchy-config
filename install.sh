@@ -40,8 +40,8 @@ else
   cp -a "$REPO/home/." "$HOME/"
 fi
 
-say "Binding Ctrl+Shift+C in Chromium to copy the focused X link"
-run "$HOME/.local/bin/omarchy-chromium-bind-x-copy-link"
+say "Registering X as a Zen Omarchy web app (restart Zen after this)"
+run "$HOME/.local/bin/omarchy-zen-x-install"
 
 # 2. Local plugins -----------------------------------------------------------
 say "Installing local plugins"
