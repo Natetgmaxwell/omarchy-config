@@ -40,6 +40,9 @@ else
   cp -a "$REPO/home/." "$HOME/"
 fi
 
+say "Binding Ctrl+Shift+C in Chromium to copy the focused X link"
+run "$HOME/.local/bin/omarchy-chromium-bind-x-copy-link"
+
 # 2. Local plugins -----------------------------------------------------------
 say "Installing local plugins"
 run mkdir -p "$OMARCHY_PLUGINS"

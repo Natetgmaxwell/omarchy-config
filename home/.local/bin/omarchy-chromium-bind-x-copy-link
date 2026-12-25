@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Bind Ctrl+Shift+C to the X webapp helper's copy-x-link command.
+
+Chromium does not auto-assign a suggested shortcut that conflicts with the
+built-in DevTools inspect shortcut, but a shortcut written into Preferences is
+honoured and takes Ctrl+Shift+C away from DevTools. Only profiles whose browser
+is closed are edited; a running Chromium rewrites Preferences on exit.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+EXTENSION_ID = "hgamjlflmejighpckpeckancomokmkmi"
+COMMAND = "copy-x-link"
+ACCELERATOR = "linux:Ctrl+Shift+C"
+
+PROFILE_ROOTS = [
+    ".config/chromium",
+    ".config/google-chrome",
+    ".config/google-chrome-beta",
+    ".config/google-chrome-unstable",
+    ".config/BraveSoftware/Brave-Browser",
+    ".config/BraveSoftware/Brave-Browser-Beta",
+    ".config/BraveSoftware/Brave-Browser-Nightly",
+    ".config/BraveSoftware/Brave-Origin",
+    ".config/BraveSoftware/Brave-Origin-Beta",
+    ".config/BraveSoftware/Brave-Origin-Nightly",
+    ".config/microsoft-edge",
+    ".config/microsoft-edge-beta",
+    ".config/microsoft-edge-dev",
+    ".config/vivaldi",
+    ".config/opera",
+    ".config/helium",
+]
+
+
+def profile_open(root: Path) -> bool:
+    return any(
+        (root / name).exists() or (root / name).is_symlink()
+        for name in ("SingletonLock", "SingletonSocket")
+    )
+
+
+def bind(preferences: Path) -> str:
+    try:
+        data = json.loads(preferences.read_text())
+    except (OSError, ValueError) as error:
+        return f"skip (unreadable: {error})"
+
+    commands = data.setdefault("extensions", {}).setdefault("commands", {})
+    existing = commands.get(ACCELERATOR)
+    already = (
+        existing is not None
+        and existing.get("extension") == EXTENSION_ID
+        and existing.get("command_name") == COMMAND
+    )
+    if existing and not already:
+        return "conflict on Ctrl+Shift+C; left unchanged"
+
+    changed = False
+    if not already:
+        commands[ACCELERATOR] = {
+            "command_name": COMMAND,
+            "extension": EXTENSION_ID,
+            "global": False,
+        }
+        changed = True
+
+    settings = data.get("extensions", {}).get("settings", {})
+    entry = settings.get(EXTENSION_ID)
+    if isinstance(entry, dict):
+        command = entry.setdefault("commands", {}).setdefault(COMMAND, {})
+        if not command.get("was_assigned"):
+            command["was_assigned"] = True
+            changed = True
+
+    if not changed:
+        return "already bound"
+    preferences.write_text(json.dumps(data, separators=(",", ":")))
+    return "bound"
+
+
+def main() -> int:
+    changed = 0
+    found = 0
+    for relative in PROFILE_ROOTS:
+        root = Path.home() / relative
+        if not root.is_dir():
+            continue
+        for preferences in sorted(root.glob("*/Preferences")):
+            found += 1
+            if profile_open(preferences.parent.parent):
+                print(f"{preferences}: skip (browser open; close it and rerun)")
+                continue
+            result = bind(preferences)
+            print(f"{preferences}: {result}")
+            if result == "bound":
+                changed += 1
+
+    if not found:
+        print("No Chromium-family profiles found")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

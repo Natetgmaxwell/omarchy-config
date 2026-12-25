@@ -1,0 +1,9 @@
+{
+  "name": "omarchy.open_in_default_browser",
+  "description": "Open Chromium web app links in the default browser and copy X post links",
+  "path": "/home/nateterrence/.local/bin/omarchy-chromium-open-in-browser-host",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://hgamjlflmejighpckpeckancomokmkmi/"
+  ]
+}

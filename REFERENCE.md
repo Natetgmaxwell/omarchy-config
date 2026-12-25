@@ -12,13 +12,16 @@ home/     mirrors $HOME — copied over your config by install.sh
   .config/pipewire/pipewire.conf.d/   AirPlay discovery filter + virtual HomePod sink
   .config/airplay-office/       HomePod bridge config (host, latency, idle, volume)
   .config/systemd/user/         airplay-office-bridge, bt-reconnect, voxtype units + drop-ins
-  .local/bin/                   bridge, Bluetooth helpers, safe-update, voxtype hooks
+  .config/chromium-flags.conf   Chromium flags, including the local X webapp helper extension
+  .config/chromium/NativeMessagingHosts/  native host registration for that extension
+  .local/bin/                   bridge, Bluetooth helpers, safe-update, voxtype hooks, Chromium helpers
+  .local/share/open-in-default-browser/   X webapp helper extension
 themes/sumi/shell.toml          local override on top of the Sumi theme
 plugins/
   plugins.txt                   third-party plugins: id + git URL
   local/nateterrence.workspaces/  custom bar workspace widget
   typecraft.omacast.patch       local fix for omacast on monitor layout changes
-install.sh                      copies everything into place, installs plugins/theme, enables services
+install.sh                      copies everything into place, binds Ctrl+Shift+C, installs plugins/theme, enables services
 ```
 
 ## `~/.config/hypr`
@@ -108,8 +111,17 @@ Stock Omarchy plugins left enabled are whatever `shell.json` lists; stock ones d
 | `bt-reconnect` | Reconnects trusted Bluetooth HID devices (Logitech Easy-Switch style) that drop their link; runs as `bt-reconnect.service` |
 | `pair-airpods` | Puts AirPods into pairing with BlueZ (scans classic BR/EDR, pauses librepods while doing it) |
 | `omarchy-safe-update` | Detached `omarchy update -y` runner with start/status/wait/log and a log-volume cap |
-| `omarchy-chromium-open-in-browser-host` | Native-messaging host that opens Chromium links in the default browser |
+| `omarchy-chromium-open-in-browser-host` | Native-messaging host that opens Chromium links in the default browser and copies X post links to the system clipboard |
+| `omarchy-chromium-bind-x-copy-link` | Writes the `Ctrl+Shift+C` → `copy-x-link` command binding into closed Chromium-family profile Preferences files |
 | `voxtype-learn`, `voxtype-learn-hook`, `voxtype-dict`, `voxtype-clean-hook` | Dictation learning loop, custom-vocabulary helper, and an Ollama post-processing hook |
+
+## Chromium X webapp helper
+
+`home/.local/share/open-in-default-browser/` is a Chromium extension loaded from `~/.config/chromium-flags.conf` alongside Omarchy's bundled extensions. On `x.com` and `twitter.com` it opens links that leave X in the system default browser, and it registers a `copy-x-link` command for `Ctrl+Shift+C`.
+
+When the command fires on X, the content script copies the focused post's canonical `https://x.com/<user>/status/<id>` link; on a post page or photo viewer it falls back to the current post URL, and on other X pages to the current page URL without query or hash. The background worker sends the URL through the native host, which puts it on the Wayland clipboard with `wl-copy` and shows Omarchy's usual "URL copied to clipboard" toast.
+
+Chromium does not auto-assign a suggested shortcut that clashes with DevTools' Inspect Element (`Ctrl+Shift+C`), so `omarchy-chromium-bind-x-copy-link` writes the binding into `extensions.commands` in each closed Chromium-family profile's `Preferences`. The browser must be closed while it runs; `install.sh` calls it. Open and close Chromium once after installing this repo on a fresh machine so the extension registers its commands, then rerun the script. If a profile carried an older version of this extension and `Ctrl+Shift+C` still opens DevTools, close Chromium, remove `<profile>/Service Worker`, and reopen so Chromium rebuilds the stale extension service-worker cache.
 
 **Services** (`home/.config/systemd/user`): `airplay-office-bridge.service`, `bt-reconnect.service`, `voxtype.service`, `voxtype-learn.service` (+ `debug.conf` drop-in), and `owed.service.d/priority.conf`, which keeps the animated wallpaper from starving input.
 

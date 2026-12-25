@@ -102,6 +102,7 @@ Install URLs for all third-party plugins are in [`plugins/plugins.txt`](plugins/
 - A pairing helper for AirPods
 - A dictation learning loop and cleanup hook
 - A safe update runner
+- An X web app helper: links that leave X open in the default browser, and `Ctrl+Shift+C` copies the focused post link instead of opening DevTools
 
 ## Parts that are not in this repository
 

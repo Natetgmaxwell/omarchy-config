@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "X webapp helper",
+  "version": "1.2.0",
+  "description": "Open links that leave the X web app in the system default browser, and copy links to X posts with Ctrl+Shift+C.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqV3iEMHcPuHZiuDtVI1r1DG1rfB8KMQhgMXMHwl1X/eOB+hBUvW9bLMYZb9zhFN2TT1GuN07ZYXulequHflyjGqRh9LvlBh4r8YkTTX7FCloSOFK9FI6iqSfnb8OTU6Fe95ilT+4Gfwvp7ssdy6EUVWEKQR4Y4x09flMsnFsMjZDXqyPyC5J6FkDsURsM+02tKNx12qYBt7/tNgPKJhN9KvbORkb6XR550JwrpICeZOfjG0hUBqKgLQkdOg9fJTOCYUrrmmdZKmHfUCrifLV0WVynY9ft1gokQb+xqJUiGEoq+PanGery+/sW90SIIM1/qwqLt9roTgSgx2VGdCWYwIDAQAB",
+  "permissions": [
+    "nativeMessaging"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "commands": {
+    "copy-x-link": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+C"
+      },
+      "description": "Copy link to the focused X post"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://x.com/*",
+        "*://*.x.com/*",
+        "*://twitter.com/*",
+        "*://*.twitter.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ]
+}
